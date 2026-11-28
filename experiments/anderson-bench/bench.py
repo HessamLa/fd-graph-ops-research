@@ -20,6 +20,7 @@ p.add_argument("--pairs", required=True, choices=["walk", "nbr_walk"])
 p.add_argument("--seed", type=int, required=True)
 p.add_argument("--epochs", type=int, default=200)
 p.add_argument("--lr", type=float, default=1.0)
+p.add_argument("--graph", default="cora")
 p.add_argument("--control", action="store_true", help="lbfgs_m on a non-gradient field")
 a = p.parse_args()
 MEM, D_DIM, N_1P13M = 3, 64, 1134890
@@ -37,7 +38,7 @@ else:
     rule = {"anderson": step_anderson, "lbfgs_m": step_lbfgs_m}[name]
 src = "optim" if name in optim.RULES else "scratchpad_draft"
 
-A, n = load("cora")
+A, n = load(a.graph)
 drop = 0.5 if a.method == "forcedirected" else 0.0
 cfg = dict(n_dim=D_DIM, seed=a.seed, lr=a.lr, pairs=a.pairs, weight="min_gap", force="fdlinear")
 fw = Fodiwalk(**cfg, random_drop_rate=drop)   # T3 guards: see report
@@ -54,8 +55,9 @@ except KeyError:
     arrays = 2 * MEM + 2
 Z = jax.random.normal(jax.random.PRNGKey(a.seed), (n, D_DIM), dtype=jnp.float32)
 state, ts, conv = {}, [], []
+gsub = "" if a.graph == "cora" else f"-{a.graph}"      # cora keeps its old paths
 sub = "" if a.lr == 1.0 else f"-lr{a.lr}"
-ckdir = os.path.join(ROOT, "data_cache", f"anderson-bench{sub}")
+ckdir = os.path.join(ROOT, "data_cache", f"anderson-bench{gsub}{sub}")
 os.makedirs(ckdir, exist_ok=True)
 t_all = time.perf_counter()
 for ep in range(1, a.epochs + 1):
@@ -72,7 +74,7 @@ for ep in range(1, a.epochs + 1):
 total_s = float(sum(ts))
 git = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 date = subprocess.run(["date", "+%Y-%m-%dT%H:%M:%S%z"], capture_output=True, text=True).stdout.strip()
-res = dict(method=a.method, pairs=a.pairs, seed=a.seed, control=a.control, epochs=a.epochs,
+res = dict(graph=a.graph, method=a.method, pairs=a.pairs, seed=a.seed, control=a.control, epochs=a.epochs,
            rule_src=src, lr=a.lr, n_dim=D_DIM, device=jax.devices()[0].platform,
            python=sys.version.split()[0], jax=jax.__version__, n=n, drop=drop,
            ms_per_epoch=1000 * float(np.mean(ts[1:])) if len(ts) > 1 else None, total_s=total_s,
@@ -80,7 +82,7 @@ res = dict(method=a.method, pairs=a.pairs, seed=a.seed, control=a.control, epoch
            rule_state_arrays=arrays, rule_state_mb=arrays * n * D_DIM * 4 / 1e6,
            projected_state_gb_1p13M=arrays * N_1P13M * D_DIM * 4 / 1e9,
            conv=conv, git=git, date=date)
-rdir = f"{os.path.dirname(os.path.abspath(__file__))}/results" + ("" if a.lr == 1.0 else f"/lr{a.lr}")
+rdir = f"{os.path.dirname(os.path.abspath(__file__))}/results" + ("" if a.graph == "cora" else f"/{a.graph}") + ("" if a.lr == 1.0 else f"/lr{a.lr}")
 os.makedirs(rdir, exist_ok=True)
 tag = f"{a.pairs}_{a.method}{'_control' if a.control else ''}_s{a.seed}"
 with open(f"{rdir}/{tag}.jsonl", "a") as f:
