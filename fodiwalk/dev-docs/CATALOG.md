@@ -2884,3 +2884,13 @@ Both raise `ValueError` in `Fodiwalk.__init__`, before the first epoch.
 2. Rule `lbfgs_m` with `pairs != "walk"`. Only the walk force is a gradient.
 
 Provenance: `fodiwalk/model.py` lines 77-87.
+
+### 32.6 UPDATE 2026-11-28 -- which run backs section 32 (step `anderson-bench`)
+
+Reason: the first matrix used lr 1.0, which the project measurement rules
+exclude. The main result is now the lr 0.5 matrix, with the control
+`plain_drop0` (plain rule, drop 0) added. The entries 32.1 to 32.5 are
+unchanged. Read their measurements in `experiments/anderson-bench/REPORT.md`
+(Cora only, 3 seeds). On `walk` the rules lower the force residual but give
+no higher `rho`. On `nbr_walk` they give a higher `rho`, and `lbfgs_m` there
+is a control.

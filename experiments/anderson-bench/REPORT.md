@@ -1,124 +1,104 @@
 # anderson-bench report
 
-Date: 2026-11-28. Source: `results/summary.md`, `summarize.py`.
+2026-11-28. Main result: `results/lr0.5/summary.md` (lr 0.5). Full tables, epochs 100/150/200 and per-seed `rho` are there. Script: `summarize.py`.
 
 ## Goal
 
-Test if the update rules `anderson` and `lbfgs_m` find `F(Z) = dZ = 0` faster, or with less memory, than the plain step.
-Test if a smaller force residual gives better link prediction or better `rho`.
+Test if `anderson` and `lbfgs_m` solve `F(Z) = dZ = 0` faster, or with less memory, than the plain step.
+Split the gain into a rule effect and a drop effect (`random_drop_rate` 0.5 against 0).
 
 ## Setup
 
-- Graph: Cora (n = 2,708), 64 dims, pair policies `walk` and `nbr_walk`. ONE graph.
-- Seeds 42, 43, 44. 200 epochs. Quality read at epochs 50, 100, 150, 200. Values are mean ± std (ddof=1) over 3 seeds.
-- Methods: `forcedirected` (plain step, `random_drop_rate` 0.5, production), `sqn_old`, `lbfgs_m`, `anderson` (the last three: `random_drop_rate` 0). `lbfgs_m` on `nbr_walk` is a CONTROL: its precondition (gradient field) fails.
-- Link prediction: protocol `fodiwalk_dist` (AUC, F1). `rho`: Spearman of Euclidean Z distance against BFS hop distance, `metrology_h` settings (200 sources, 20,000 pairs requested, min hop 2; about 16,700 pairs scored).
-- Force RMS: full force, logged every 10 epochs. Target for "epochs to target" is the `forcedirected` RMS at epoch 200 (same seed).
+- Cora (n = 2,708), 64 dims, pairs `walk` and `nbr_walk`, 200 epochs, lr 0.5, seeds 42/43/44. ONE graph.
+- `forcedirected`: plain step, drop 0.5 (production). `plain_drop0`: plain step, drop 0. `sqn_old`, `lbfgs_m`, `anderson`: drop 0. `lbfgs_m` on `nbr_walk` is a CONTROL (its precondition fails).
+- Link prediction: protocol `fodiwalk_dist` (AUC, F1). `rho`: Spearman, Euclidean Z distance against BFS hops, `metrology_h` settings (200 sources, 20,000 pairs asked, min hop 2, 16,720 pairs scored).
+- Effect = paired per-seed difference. Rule effect = rule - `plain_drop0`. Drop effect = `plain_drop0` - `forcedirected`. Values: mean ± std over 3 seeds.
+- Verdict words: TIE (inside the recorded floor or the seed range), MEASUREMENT (outside the noise, no recorded floor for the metric), CLAIM (not allowed from this data). AUC and F1 have a recorded 1.5% floor. `rho` has none; its seed range (max - min of 3 seeds) is 0.03 (`walk`) and 0.07 (`nbr_walk`).
 
-## Results
+## Results (epoch 200 unless noted)
 
-Cora, seeds [42, 43, 44], 64 dims, 200 epochs. Values: mean ± std (n=3, ddof=1).
+Table 1. Duration. `ms/epoch` excludes the compile epoch. Target = 200-epoch force RMS of the baseline, same seed, on a grid of 10 epochs. Time = epoch x `ms/epoch`.
 
-### Table 1. Duration
-
-Ratio = per-seed ms/epoch over `forcedirected` ms/epoch of the same seed. Target = `forcedirected` RMS force at epoch 200 of the same seed. Seconds to target = epoch x ms/epoch.
-
-#### pairs = walk
-
-| method | ms/epoch | total s (200 ep) | ratio to forcedirected | epochs to target | s to target |
+| pairs | method | ms/epoch | ratio to plain_drop0 | epochs, s to `forcedirected` target | epochs, s to `plain_drop0` target |
 |---|---|---|---|---|---|
-| forcedirected | 7.38 ± 0.06 | 2.69 ± 0.07 | 1.00 ± 0.00 | 200 ± 0 | 1.48 ± 0.01 |
-| sqn_old | 11.07 ± 0.27 | 3.36 ± 0.13 | 1.50 ± 0.03 | 47 ± 6 | 0.52 ± 0.05 |
-| lbfgs_m | 12.94 ± 1.98 | 3.65 ± 0.51 | 1.75 ± 0.26 | 50 ± 0 | 0.65 ± 0.10 |
-| anderson | 11.43 ± 0.71 | 3.21 ± 0.11 | 1.55 ± 0.09 | 40 ± 0 | 0.46 ± 0.03 |
+| walk | forcedirected | 7.07 ± 0.23 | 1.03 ± 0.02 | 200, 1.41 | not reached |
+| walk | plain_drop0 | 6.85 ± 0.36 | 1.00 | 100, 0.69 ± 0.04 | 200, 1.37 ± 0.07 |
+| walk | sqn_old | 10.39 ± 1.63 | 1.51 ± 0.16 | 30, 0.31 ± 0.05 | 50, 0.52 ± 0.08 |
+| walk | lbfgs_m | 13.63 ± 1.87 | 2.00 ± 0.33 | 30, 0.41 ± 0.06 | 53 ± 6, 0.73 ± 0.15 |
+| walk | anderson | 12.83 ± 1.22 | 1.88 ± 0.27 | 30, 0.38 ± 0.04 | 40, 0.51 ± 0.05 |
+| nbr_walk | forcedirected | 15.14 ± 1.28 | 1.01 ± 0.08 | 200, 3.03 ± 0.26 | not reached |
+| nbr_walk | plain_drop0 | 15.07 ± 0.35 | 1.00 | 100, 1.51 ± 0.03 | 200, 3.01 ± 0.07 |
+| nbr_walk | sqn_old | 22.08 ± 0.46 | 1.47 ± 0.05 | 43 ± 6, 0.96 ± 0.13 | 77 ± 6, 1.69 ± 0.10 |
+| nbr_walk | lbfgs_m (CONTROL) | 22.01 ± 0.90 | 1.46 ± 0.03 | 57 ± 6, 1.24 ± 0.10 | not reached |
+| nbr_walk | anderson | 21.16 ± 1.28 | 1.41 ± 0.11 | 40, 0.85 ± 0.05 | 53 ± 6, 1.13 ± 0.19 |
 
-#### pairs = nbr_walk
+(A bare epoch has std 0 over 3 seeds. `plain_drop0` reaches its own target at epoch 200 by definition.)
 
-| method | ms/epoch | total s (200 ep) | ratio to forcedirected | epochs to target | s to target |
+Table 2. Memory. Every rule: 8 state arrays, 5.55 MB on Cora, 2.324 GB projected at n = 1,134,890 x 64 (float32, no temporaries). `forcedirected` and `plain_drop0`: 0. Peak RSS is 481 to 575 MB with no order tied to the rules: the library noise is about 10 times the state size.
+
+Table 3. Quality at epoch 200. Final RMS = full-force RMS at epoch 200.
+
+| pairs | method | AUC | F1 | rho (per seed) | final RMS |
 |---|---|---|---|---|---|
-| forcedirected | 15.17 ± 1.84 | 4.27 ± 0.35 | 1.00 ± 0.00 | 200 ± 0 | 3.03 ± 0.37 |
-| sqn_old | 19.38 ± 1.11 | 4.93 ± 0.27 | 1.30 ± 0.23 | 65 ± 7 (2/3 seeds) | 1.26 ± 0.24 (2/3 seeds) |
-| lbfgs_m (CONTROL) | 20.58 ± 0.72 | 5.27 ± 0.12 | 1.37 ± 0.18 | not reached | not reached |
-| anderson | 17.97 ± 0.25 | 4.59 ± 0.04 | 1.20 ± 0.15 | 40 ± 0 | 0.72 ± 0.01 |
+| walk | forcedirected | 0.9951 ± 0.0009 | 0.9699 ± 0.0043 | 0.7873 ± 0.0158 (.784 .773 .805) | 2.073 ± 0.033 |
+| walk | plain_drop0 | 0.9944 ± 0.0017 | 0.9688 ± 0.0086 | 0.7787 ± 0.0111 (.777 .769 .791) | 0.761 ± 0.007 |
+| walk | sqn_old | 0.9934 ± 0.0020 | 0.9680 ± 0.0080 | 0.7649 ± 0.0105 (.765 .754 .775) | 0.027 ± 0.007 |
+| walk | lbfgs_m | 0.9935 ± 0.0018 | 0.9667 ± 0.0087 | 0.7650 ± 0.0103 (.765 .755 .775) | 0.046 ± 0.037 |
+| walk | anderson | 0.9933 ± 0.0018 | 0.9675 ± 0.0087 | 0.7650 ± 0.0103 (.765 .755 .775) | 0.009 ± 0.000 |
+| nbr_walk | forcedirected | 0.9961 ± 0.0019 | 0.9737 ± 0.0020 | 0.4468 ± 0.0337 (.483 .417 .440) | 2.044 ± 0.019 |
+| nbr_walk | plain_drop0 | 0.9966 ± 0.0010 | 0.9769 ± 0.0048 | 0.5369 ± 0.0330 (.566 .501 .544) | 1.093 ± 0.024 |
+| nbr_walk | sqn_old | 0.9963 ± 0.0011 | 0.9751 ± 0.0044 | 0.8169 ± 0.0056 (.822 .818 .811) | 1.289 ± 0.195 |
+| nbr_walk | lbfgs_m (CONTROL) | 0.9961 ± 0.0022 | 0.9745 ± 0.0056 | 0.8173 ± 0.0047 (.820 .820 .812) | 1.593 ± 0.313 |
+| nbr_walk | anderson | 0.9972 ± 0.0010 | 0.9768 ± 0.0048 | 0.8104 ± 0.0058 (.813 .815 .804) | 0.360 ± 0.022 |
 
-### Table 2. Memory
+Table 4. Drop effect and rule effect (paired, mean ± std).
 
-Process RSS on Cora is dominated by the libraries (JAX runtime), not by the rule state.
-
-#### pairs = walk
-
-| method | rule state arrays | state MB (Cora) | projected state GB (n=1,134,890 x 64) | peak RSS MB |
-|---|---|---|---|---|
-| forcedirected | 0 | 0.00 ± 0.00 | 0.000 ± 0.000 | 560 ± 4 |
-| sqn_old | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 560 ± 36 |
-| lbfgs_m | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 580 ± 5 |
-| anderson | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 564 ± 15 |
-
-#### pairs = nbr_walk
-
-| method | rule state arrays | state MB (Cora) | projected state GB (n=1,134,890 x 64) | peak RSS MB |
-|---|---|---|---|---|
-| forcedirected | 0 | 0.00 ± 0.00 | 0.000 ± 0.000 | 499 ± 7 |
-| sqn_old | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 513 ± 4 |
-| lbfgs_m (CONTROL) | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 531 ± 3 |
-| anderson | 8 | 5.55 ± 0.00 | 2.324 ± 0.000 | 555 ± 3 |
-
-### Table 3. Quality
-
-Diff = per-seed value minus `forcedirected` value at the same epoch and seed.
-
-#### pairs = walk
-
-| method | epoch | AUC | AUC diff | F1 | F1 diff | rho | rho diff | final RMS force |
-|---|---|---|---|---|---|---|---|---|
-| forcedirected | 100 | 0.9951 ± 0.0008 | - | 0.9696 ± 0.0038 | - | 0.7885 ± 0.0144 | - |  |
-|  | 150 | 0.9949 ± 0.0013 | - | 0.9693 ± 0.0041 | - | 0.7813 ± 0.0125 | - |  |
-|  | 200 | 0.9943 ± 0.0018 | - | 0.9690 ± 0.0051 | - | 0.7784 ± 0.0112 | - | 0.928 ± 0.020 |
-| sqn_old | 100 | 0.9937 ± 0.0018 | -0.0014 ± 0.0011 | 0.9683 ± 0.0072 | -0.0012 ± 0.0034 | 0.7653 ± 0.0097 | -0.0232 ± 0.0048 |  |
-|  | 150 | 0.9934 ± 0.0025 | -0.0015 ± 0.0011 | 0.9666 ± 0.0076 | -0.0027 ± 0.0036 | 0.7650 ± 0.0102 | -0.0163 ± 0.0029 |  |
-|  | 200 | 0.9936 ± 0.0020 | -0.0007 ± 0.0005 | 0.9674 ± 0.0055 | -0.0016 ± 0.0006 | 0.7650 ± 0.0104 | -0.0134 ± 0.0016 | 0.034 ± 0.011 |
-| lbfgs_m | 100 | 0.9936 ± 0.0021 | -0.0015 ± 0.0014 | 0.9669 ± 0.0063 | -0.0026 ± 0.0026 | 0.7659 ± 0.0100 | -0.0226 ± 0.0045 |  |
-|  | 150 | 0.9934 ± 0.0024 | -0.0015 ± 0.0012 | 0.9680 ± 0.0068 | -0.0013 ± 0.0027 | 0.7651 ± 0.0104 | -0.0162 ± 0.0028 |  |
-|  | 200 | 0.9932 ± 0.0019 | -0.0011 ± 0.0011 | 0.9683 ± 0.0072 | -0.0007 ± 0.0021 | 0.7650 ± 0.0102 | -0.0134 ± 0.0019 | 0.036 ± 0.008 |
-| anderson | 100 | 0.9936 ± 0.0025 | -0.0015 ± 0.0018 | 0.9668 ± 0.0057 | -0.0028 ± 0.0019 | 0.7662 ± 0.0101 | -0.0223 ± 0.0045 |  |
-|  | 150 | 0.9937 ± 0.0025 | -0.0012 ± 0.0011 | 0.9676 ± 0.0074 | -0.0018 ± 0.0034 | 0.7651 ± 0.0104 | -0.0162 ± 0.0029 |  |
-|  | 200 | 0.9934 ± 0.0020 | -0.0009 ± 0.0002 | 0.9665 ± 0.0073 | -0.0025 ± 0.0023 | 0.7650 ± 0.0104 | -0.0134 ± 0.0018 | 0.011 ± 0.000 |
-
-#### pairs = nbr_walk
-
-| method | epoch | AUC | AUC diff | F1 | F1 diff | rho | rho diff | final RMS force |
-|---|---|---|---|---|---|---|---|---|
-| forcedirected | 100 | 0.9959 ± 0.0016 | - | 0.9708 ± 0.0059 | - | 0.4480 ± 0.0349 | - |  |
-|  | 150 | 0.9965 ± 0.0012 | - | 0.9737 ± 0.0063 | - | 0.4976 ± 0.0340 | - |  |
-|  | 200 | 0.9964 ± 0.0013 | - | 0.9746 ± 0.0046 | - | 0.5392 ± 0.0335 | - | 1.293 ± 0.026 |
-| sqn_old | 100 | 0.9962 ± 0.0013 | 0.0003 ± 0.0008 | 0.9759 ± 0.0056 | 0.0050 ± 0.0012 | 0.8212 ± 0.0066 | 0.3732 ± 0.0298 |  |
-|  | 150 | 0.9963 ± 0.0010 | -0.0002 ± 0.0011 | 0.9709 ± 0.0068 | -0.0028 ± 0.0021 | 0.8184 ± 0.0019 | 0.3208 ± 0.0351 |  |
-|  | 200 | 0.9964 ± 0.0012 | 0.0000 ± 0.0009 | 0.9747 ± 0.0039 | 0.0001 ± 0.0014 | 0.8164 ± 0.0043 | 0.2772 ± 0.0355 | 2.621 ± 0.984 |
-| lbfgs_m (CONTROL) | 100 | 0.9968 ± 0.0009 | 0.0008 ± 0.0019 | 0.9767 ± 0.0031 | 0.0058 ± 0.0039 | 0.8215 ± 0.0053 | 0.3735 ± 0.0325 |  |
-|  | 150 | 0.9960 ± 0.0009 | -0.0005 ± 0.0018 | 0.9716 ± 0.0079 | -0.0021 ± 0.0041 | 0.8175 ± 0.0040 | 0.3199 ± 0.0363 |  |
-|  | 200 | 0.9939 ± 0.0021 | -0.0025 ± 0.0009 | 0.9696 ± 0.0069 | -0.0050 ± 0.0023 | 0.8159 ± 0.0057 | 0.2767 ± 0.0376 | 3.324 ± 1.535 |
-| anderson | 100 | 0.9971 ± 0.0013 | 0.0012 ± 0.0005 | 0.9768 ± 0.0049 | 0.0059 ± 0.0019 | 0.7778 ± 0.0090 | 0.3298 ± 0.0349 |  |
-|  | 150 | 0.9970 ± 0.0013 | 0.0005 ± 0.0010 | 0.9773 ± 0.0059 | 0.0036 ± 0.0040 | 0.8039 ± 0.0074 | 0.3063 ± 0.0358 |  |
-|  | 200 | 0.9970 ± 0.0009 | 0.0007 ± 0.0004 | 0.9766 ± 0.0042 | 0.0021 ± 0.0025 | 0.8116 ± 0.0059 | 0.2724 ± 0.0353 | 0.358 ± 0.022 |
-
-Epoch 50 rows are in `results/summary.md`. They carry no quality claim.
+| pairs | effect | rho@100 | rho@150 | rho@200 | AUC@200 | final RMS |
+|---|---|---|---|---|---|---|
+| walk | drop | 0.000 ± 0.001 | -0.013 ± 0.004 | -0.009 ± 0.005 | -0.0006 ± 0.0011 | -1.312 ± 0.030 |
+| walk | anderson | -0.023 ± 0.003 | -0.016 ± 0.003 | -0.014 ± 0.002 | -0.0011 ± 0.0002 | -0.752 ± 0.007 |
+| walk | lbfgs_m | -0.024 ± 0.004 | -0.017 ± 0.003 | -0.014 ± 0.002 | -0.0010 ± 0.0002 | -0.715 ± 0.044 |
+| walk | sqn_old | -0.024 ± 0.005 | -0.017 ± 0.002 | -0.014 ± 0.002 | -0.0010 ± 0.0003 | -0.734 ± 0.014 |
+| nbr_walk | drop | 0.063 ± 0.014 | 0.077 ± 0.014 | 0.090 ± 0.012 | 0.0005 ± 0.0009 | -0.951 ± 0.021 |
+| nbr_walk | anderson | 0.314 ± 0.023 | 0.306 ± 0.035 | 0.274 ± 0.036 | 0.0006 ± 0.0003 | -0.733 ± 0.003 |
+| nbr_walk | lbfgs_m (CONTROL) | 0.370 ± 0.036 | 0.325 ± 0.033 | 0.280 ± 0.034 | -0.0005 ± 0.0020 | 0.500 ± 0.328 |
+| nbr_walk | sqn_old | 0.372 ± 0.037 | 0.326 ± 0.031 | 0.280 ± 0.032 | -0.0003 ± 0.0010 | 0.196 ± 0.179 |
 
 ## What the data shows
 
-- Table 1, `walk`: `anderson`, `sqn_old` and `lbfgs_m` reach the `forcedirected` 200-epoch RMS at epoch 40 to 50, against 200. Time to target is 0.46 s (`anderson`) against 1.48 s. All three cost 1.5x to 1.75x per epoch.
-- Table 1, `nbr_walk`: `anderson` reaches the target at epoch 40 in 0.72 s, against 3.03 s. Cost per epoch is 1.20x. Epoch time of `forcedirected` varies with seed (15.17 ± 1.84 ms).
-- Table 3, `walk`, epochs 100 to 200: the three rules end with RMS 0.011 to 0.036 against 0.928. Their `rho` is LOWER than `forcedirected` (diff -0.013 to -0.023, larger than the diff std). AUC diffs are -0.0007 to -0.0015, inside the seed std. The lower residual does NOT give a better score here.
-- Table 3, `nbr_walk`, `rho` at epoch 200: `anderson` 0.812, `sqn_old` 0.816, `lbfgs_m` control 0.816, against 0.539. The diff (+0.27 to +0.28) is about 8 times its std. `forcedirected` `rho` is still rising at epoch 200 (0.448, 0.498, 0.539).
-- Table 3, `nbr_walk`: `anderson` has the lowest final RMS of the three rules (0.358 against 2.6 and 3.3) but no higher `rho`. Residual order does not give `rho` order.
-- Table 3, `nbr_walk` AUC: `anderson` diffs are +0.0005 to +0.0012, inside the 0.03 limit. F1 diffs at epoch 200 are inside the std.
-- Table 1, `nbr_walk`, `sqn_old`: reaches the target in 2 of 3 seeds, yet its final RMS (2.62 ± 0.98) is above the baseline 1.29. The RMS does not fall steadily.
-- Table 2: every rule holds 8 state arrays: 5.55 MB on Cora, 2.32 GB projected at n = 1,134,890 x 64. `forcedirected` holds none.
+- AUC and F1 (Tables 3, 4): all rule and drop effects are under 0.011, inside the 1.5% floor. TIE.
+- `walk`, `rho` (Table 4): the rule effect is -0.014 to -0.024, same sign in 3 of 3 seeds, but inside the seed range 0.03. TIE. A lower force residual (0.009 against 0.761) gives no better `rho`.
+- `nbr_walk`, `rho` (Table 4): the rule effect is +0.27 to +0.28 at epoch 200, in every seed, against a seed range of 0.07. MEASUREMENT. The drop effect is +0.09 (+0.083 to +0.104), just above the range. MEASUREMENT, weak.
+- `nbr_walk`, `rho`: the three rules are 0.810 to 0.817 (Table 3). `anderson` has the lowest force (0.360 against 1.29 and 1.59) but no higher `rho`. Force order does not give `rho` order.
+- Force (Table 4): drop 0 lowers the final RMS on `walk` (-1.31) and `nbr_walk` (-0.95). On `walk` the drop effect is larger than any rule effect on RMS (about -0.73 to -0.75). Only `anderson` lowers the `nbr_walk` RMS further (-0.73). `sqn_old` and the control raise it.
+- Time to target (Table 1): `plain_drop0` reaches the `forcedirected` target at epoch 100. So half of the gap to `forcedirected` is the drop. Against `plain_drop0`, `anderson` needs 40 epochs, 0.51 s (`walk`) and 53 epochs, 1.13 s (`nbr_walk`), against 1.37 s and 3.01 s. Grid of 10 epochs.
+- Cost (Table 1): rules take 1.4x to 2.0x `ms/epoch` of `plain_drop0`. On Cora this mostly measures Python dispatch of un-jitted rule ops. Do not extrapolate it to 1.13M nodes.
+- Memory (Table 2): 8 arrays, 2.32 GB at n = 1,134,890 x 64. This is the only memory number that carries over. RSS does not separate the rules.
 
-## What it does not show
+## What the data does not show
 
-- No general claim. One graph (Cora), 64 dims, 3 seeds.
-- No AUC claim. Random embeddings score AUC 0.53, not 0.50, and all AUC values here are above 0.99. AUC gaps under about 0.03 are not readable.
-- `rho` has no recorded noise floor. The seed std (about 0.01 to 0.04) is the only noise estimate. Three seeds give a weak std.
-- No memory claim from RSS. Process RSS (about 500 to 580 MB) is dominated by the libraries. The 2.32 GB is an arithmetic projection, not a measured run.
-- No equal-quality time claim. `forcedirected` uses `random_drop_rate` 0.5 and the others 0, so the forces differ. The target RMS is a residual, not a quality level.
-- `lbfgs_m` on `nbr_walk` is a control. Its numbers do not test the rule. Epoch-time ratios carry large std (for example 1.75 ± 0.26) and no controlled timing.
+- No general claim: ONE graph (Cora), 3 seeds. No second graph (pubmed is missing, project rule L3).
+- No `rho` noise floor is recorded. The seed range is the only noise estimate.
+- No wall-time curve of `rho` against time. `rho` is read at 4 epochs only.
+- No test of `lbfgs_m` on `nbr_walk`: it is a control, and its precondition fails.
+- No CLAIM on speed at 1.13M nodes. The Cora ratios are dispatch cost.
+- No CLAIM that a lower force residual gives a better embedding. AUC/F1 tie, `walk` `rho` is not higher, and `nbr_walk` `rho` does not follow the residual order.
+
+## What changed between lr 1.0 and lr 0.5
+
+- Same: `walk` rules have lower `rho` than `forcedirected` (-0.013 to -0.023 at lr 1.0); AUC/F1 tie; `nbr_walk` rules reach `rho` 0.81 to 0.82 at both lr; `nbr_walk` `anderson` reaches the target at epoch 40 at both lr.
+- Changed: `forcedirected` ends with a higher force at lr 0.5 (2.07 `walk`, 2.04 `nbr_walk`) than at lr 1.0 (0.93, 1.29). Its `nbr_walk` `rho` is 0.447 against 0.539. So `anderson` minus `forcedirected` on `nbr_walk` `rho` is +0.27 at lr 1.0 and +0.36 at lr 0.5. Against `plain_drop0` it is +0.27 at lr 0.5. The lr 1.0 run had no `plain_drop0`, so it could not split the two effects.
+- `walk`, epochs to the `forcedirected` target: `anderson` 40 at lr 1.0, 30 at lr 0.5. `nbr_walk`, `sqn_old`: 65 (2 of 3 seeds) at lr 1.0, 43 (3 of 3) at lr 0.5.
+
+## Appendix: first run, lr 1.0, NOT rule-compliant
+
+Kept only for the record. Project rules exclude lr 1.0. No `plain_drop0` run, so no effect split. Full tables: `results/summary.md`. Epoch 200, 3 seeds:
+
+| pairs | method | AUC | rho | final RMS | epochs to `forcedirected` target |
+|---|---|---|---|---|---|
+| walk | forcedirected | 0.9943 ± 0.0018 | 0.7784 ± 0.0112 | 0.928 ± 0.020 | 200 |
+| walk | anderson | 0.9934 ± 0.0020 | 0.7650 ± 0.0104 | 0.011 ± 0.000 | 40 |
+| walk | lbfgs_m | 0.9932 ± 0.0019 | 0.7650 ± 0.0102 | 0.036 ± 0.008 | 50 |
+| nbr_walk | forcedirected | 0.9964 ± 0.0013 | 0.5392 ± 0.0335 | 1.293 ± 0.026 | 200 |
+| nbr_walk | anderson | 0.9970 ± 0.0009 | 0.8116 ± 0.0059 | 0.358 ± 0.022 | 40 |
+| nbr_walk | lbfgs_m (CONTROL) | 0.9939 ± 0.0021 | 0.8159 ± 0.0057 | 3.324 ± 1.535 | not reached |
