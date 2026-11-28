@@ -435,7 +435,7 @@ def test_b7_state_arrays():
     assert optim.state_arrays("sqn", 5) == 12
     assert optim.state_arrays("plain") == 0
     assert set(optim.RULES) == set(optim.STATE_ARRAYS)
-    assert len(optim.RULES) == 8
+    assert len(optim.RULES) == 10
 
 
 def test_b7_link_prediction_caps_and_never_samples_a_stored_edge(cora):
