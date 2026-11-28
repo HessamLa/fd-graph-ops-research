@@ -9,7 +9,7 @@ Split the gain into a rule effect and a drop effect (`random_drop_rate` 0.5 agai
 
 ## Setup
 
-- Cora (n = 2,708), 64 dims, pairs `walk` and `nbr_walk`, 200 epochs, lr 0.5, seeds 42/43/44. ONE graph.
+- Main graph Cora (n = 2,708), 64 dims, pairs `walk` and `nbr_walk`, 200 epochs, lr 0.5, seeds 42/43/44. Citeseer and Pubmed: section "Three graphs".
 - `forcedirected`: plain step, drop 0.5 (production). `plain_drop0`: plain step, drop 0. `sqn_old`, `lbfgs_m`, `anderson`: drop 0. `lbfgs_m` on `nbr_walk` is a CONTROL (its precondition fails).
 - Link prediction: protocol `fodiwalk_dist` (AUC, F1). `rho`: Spearman, Euclidean Z distance against BFS hops, `metrology_h` settings (200 sources, 20,000 pairs asked, min hop 2, 16,720 pairs scored).
 - Effective lr is undefined for `anderson` and `lbfgs_m` (lr is a mixing factor or step scale there). The plain arms run at lr 0.5.
@@ -65,7 +65,7 @@ Table 4. Drop effect and rule effect (paired, mean ± std).
 | nbr_walk | lbfgs_m (CONTROL) | 0.370 ± 0.036 | 0.325 ± 0.033 | 0.280 ± 0.034 | -0.0005 ± 0.0020 | 0.500 ± 0.328 |
 | nbr_walk | sqn_old | 0.372 ± 0.037 | 0.326 ± 0.031 | 0.280 ± 0.032 | -0.0003 ± 0.0010 | 0.196 ± 0.179 |
 
-## What the data shows
+## What the data shows (Cora)
 
 Each verdict names what it was judged against. AUC/F1: recorded floor 1.5%. `rho`: no recorded floor, seed range only (0.03 `walk`, 0.07 `nbr_walk`).
 
@@ -78,13 +78,45 @@ Each verdict names what it was judged against. AUC/F1: recorded floor 1.5%. `rho
 - Cost (Table 1): rules take 1.4x to 2.0x `ms/epoch` of `plain_drop0`. HYPOTHESIS: this mostly measures Python dispatch of un-jitted rule ops on Cora (no profile was run). Do not extrapolate it to 1.13M nodes.
 - Memory (Table 2): 8 arrays, 2.32 GB at n = 1,134,890 x 64 (float32, no temporaries). MEASUREMENT: the array count is exact. Only this number carries over. RSS does not separate the rules.
 
+## Three graphs
+
+Same protocol on Cora (n = 2,708), Citeseer (3,279; Planetoid copy, isolated nodes dropped) and Pubmed (19,717; Planetoid copy). 3 seeds, lr 0.5, epoch 200. Effects are paired means. Rule = `anderson` - `plain_drop0`. Drop = `plain_drop0` - `forcedirected`. Verdicts: `rho` against the per-graph seed range (no recorded floor; range = larger of the two arms), AUC against the 1.5% floor. Per-graph tables: `results/{lr0.5,citeseer/lr0.5,pubmed/lr0.5}/summary.md`.
+
+`walk`
+
+| graph | rule rho | drop rho | rule AUC | drop AUC | rule RMS | drop RMS | `anderson` epochs, s to `forcedirected` target | ms/epoch ratio `anderson`/`forcedirected` |
+|---|---|---|---|---|---|---|---|---|
+| cora | -0.014 TIE (range 0.022) | -0.009 TIE (0.031) | -0.0011 TIE | -0.0006 TIE | -0.75 MEASUREMENT | -1.31 MEASUREMENT | 30, 0.39 | 1.82 ± 0.23 |
+| citeseer | -0.037 MEASUREMENT (0.012) | +0.047 MEASUREMENT (0.012) | -0.0011 TIE | +0.0007 TIE | -1.00 MEASUREMENT | -1.35 MEASUREMENT | 30, 0.43 | 2.20 ± 0.51 |
+| pubmed | -0.017 TIE (0.030) | -0.044 MEASUREMENT (0.030) | -0.0003 TIE | -0.0007 TIE | -0.85 MEASUREMENT | -1.97 MEASUREMENT | 50, 3.07 | 1.34 ± 0.13 |
+
+`nbr_walk` (`lbfgs_m` here is a control and is not used in this table)
+
+| graph | rule rho | drop rho | rule AUC | drop AUC | rule RMS | drop RMS | `anderson` epochs, s to `forcedirected` target | ms/epoch ratio `anderson`/`forcedirected` |
+|---|---|---|---|---|---|---|---|---|
+| cora | +0.274 MEASUREMENT (0.065) | +0.090 MEASUREMENT (0.066) | +0.0006 TIE | +0.0005 TIE | -0.73 MEASUREMENT | -0.95 MEASUREMENT | 40, 0.85 | 1.41 ± 0.20 |
+| citeseer | +0.332 MEASUREMENT (0.113) | +0.096 TIE (0.113) | +0.0020 TIE | +0.0005 TIE | -0.50 MEASUREMENT | -0.72 MEASUREMENT | 30, 0.45 | 1.31 ± 0.08 |
+| pubmed | +0.099 MEASUREMENT (0.053) | +0.065 MEASUREMENT (0.053) | -0.0002 TIE | 0.0000 TIE | -0.69 MEASUREMENT | -1.37 MEASUREMENT | 40, 6.33 | 1.08 ± 0.11 |
+
+RMS has no recorded floor; every RMS effect is far above its seed std (at most 0.05), so MEASUREMENT. `anderson` epochs: 30 to 50 on a grid of 10 (per-seed values: summary files). CLAIM is not allowed from any cell.
+
+- Same on all three graphs: AUC and F1 effects are inside the 1.5% floor (largest: F1 +0.0086, Citeseer `nbr_walk` rule). TIE.
+- Same on all three graphs: `anderson` and drop 0 both lower the final force RMS (effects far above the seed std).
+- Replicated (same sign, outside the seed range on each graph): the `nbr_walk` rule effect on `rho`, +0.27 (Cora), +0.33 (Citeseer), +0.10 (Pubmed). The size varies 3x. Fixed budget of 200 epochs; `plain_drop0` is not converged, so the effect at the fixed point is not measured.
+- Not replicated: the `nbr_walk` drop effect on `rho` (+0.09, +0.10, +0.07): the sign is the same, but it is inside the range on Citeseer.
+- `walk` rule effect on `rho`: negative on all three graphs (-0.014, -0.037, -0.017), outside the range only on Citeseer. No graph shows a `rho` gain. A loss is not replicated.
+- Sign flip: the `walk` drop effect on `rho` is -0.009 (Cora, TIE), +0.047 (Citeseer), -0.044 (Pubmed). It does not replicate.
+- Time to target: `anderson` needs 30 to 50 epochs against 200 on every graph and pair, MEASUREMENT against the `forcedirected` RMS. `plain_drop0` needs 100 epochs on every graph and pair, so drop 0 alone halves the epochs.
+- Pubmed (n = 19,717) gives a first `ms/epoch` reading at larger n. `forcedirected` takes 45.8 ms (`walk`) and 147.9 ms (`nbr_walk`). The ratio `anderson`/`forcedirected` is lower there (1.34, 1.08) than on Cora (1.82, 1.41). On Citeseer it is higher on `walk` (2.20). This is data only: no trend with n in 3 points, and the cause stays a HYPOTHESIS (no profile was run).
+- One sentence allowed: on these three citation graphs the `nbr_walk` rule effect on `rho` is positive and outside the seed range each time, and the `walk` rule gives no `rho` gain on any of them (TIE or lower).
+
 ## What the data does not show
 
-- No general claim: ONE graph (Cora), 3 seeds. No second graph (pubmed is missing, project rule L3).
+- No general claim: three graphs, all citation networks (one class), 3 seeds. Citeseer and Pubmed are Planetoid copies (the LINQS host is blocked), not the originals.
 - No `rho` noise floor is recorded. The seed range is the only noise estimate.
 - No wall-time curve of `rho` against time. `rho` is read at 4 epochs only.
 - No test of `lbfgs_m` on `nbr_walk`: it is a control, and its precondition fails.
-- No CLAIM on speed at 1.13M nodes, and none on the cause of the `ms/epoch` ratio.
+- No CLAIM on speed at 1.13M nodes (Pubmed is n = 19,717), and none on the cause of the `ms/epoch` ratio.
 - No CLAIM that a lower force residual gives a better embedding. AUC/F1 tie, `walk` `rho` is not higher, and `nbr_walk` `rho` does not follow the residual order.
 
 ## What changed between lr 1.0 and lr 0.5
@@ -95,13 +127,13 @@ Each verdict names what it was judged against. AUC/F1: recorded floor 1.5%. `rho
 
 ## Use today
 
-Allowed in an email, tagged "Cora, 3 seeds, lr 0.5, MEASUREMENT":
-- AUC/F1: TIE.
-- `nbr_walk` rule effect on `rho`: +0.27 at 200 epochs, with the caveat above (not converged, gap shrinking).
-- Drop 0 halves the epochs to the `forcedirected` target.
+Allowed in an email, tagged "Cora, Citeseer, Pubmed, 3 seeds each, lr 0.5, MEASUREMENT":
+- AUC/F1: TIE on all three graphs.
+- `nbr_walk` rule effect on `rho`: positive and outside the seed range on all three graphs (+0.10 to +0.33 at 200 epochs), with the caveat above (not converged).
+- Drop 0 halves the epochs to the `forcedirected` target on all three graphs.
 - Memory: 8 state arrays, 2.32 GB at n = 1.13M (float32, no temporaries).
 
-Not allowed: any `rho` win, the cause of the `ms/epoch` ratio, any cross-lr comparison. For a paper: nothing comparative until one larger graph (pubmed, data missing) is added.
+Not allowed: any `rho` win on `walk`, the `walk` drop effect on `rho` (sign flips), the cause of the `ms/epoch` ratio, any cross-lr comparison, any claim beyond citation networks.
 
 ## Appendix: first run, lr 1.0, NOT rule-compliant
 

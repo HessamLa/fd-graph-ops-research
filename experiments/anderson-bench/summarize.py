@@ -67,8 +67,9 @@ def reach(pairs, m, base):
 
 has0 = any(k[1] == P0 for k in runs)
 METHODS = [FD] + ([P0] if has0 else []) + ["sqn_old", "lbfgs_m", "anderson"]
-out = ["# anderson-bench summary", "",
-       f"Dir `{RES.relative_to(HERE)}`. Cora, lr {LR}, seeds {SEEDS}, 64 dims, 200 epochs. "
+GRAPH = next((r["graph"] for r in runs.values() if "graph" in r), "cora")
+out = [f"# anderson-bench summary: {GRAPH}", "",
+       f"Dir `{RES.relative_to(HERE)}`. Graph {GRAPH}, lr {LR}, seeds {SEEDS}, 64 dims, 200 epochs. "
        f"Values: mean ± std (n={len(SEEDS)}, ddof=1). `(all equal)` = std exactly 0."]
 if not has0:
     out.append("This matrix has no `plain_drop0` run, so rule effect and drop effect cannot be separated.")
@@ -80,7 +81,7 @@ t1 = ["## Table 1. Duration", "",
       "so `epochs to target` is the first grid point at or below the target. "
       "Seconds to target = epoch x `ms/epoch`.", ""]
 t2 = ["## Table 2. Memory", "",
-      "Process RSS on Cora is dominated by the libraries. Its noise is about 10 times the rule state. "
+      "Process RSS on this graph is dominated by the libraries. Its noise is about 10 times the rule state. "
       "It cannot separate the rules. Projection: float32, excludes temporaries.", ""]
 t3 = ["## Table 3. Quality", "",
       "Diff = per-seed value minus `forcedirected` at the same epoch and seed. "
@@ -93,7 +94,7 @@ for pairs in ("walk", "nbr_walk"):
     t1 += h + ["| method | ms/epoch | total s (200 ep) | ratio to forcedirected | ratio to plain_drop0 "
                "| epochs to fd target | s to fd target | epochs to plain_drop0 target | s to plain_drop0 target |",
                "|---|---|---|---|---|---|---|---|---|"]
-    t2 += h + ["| method | state arrays | state MB (Cora) | projected state GB (n=1,134,890 x 64) | peak RSS MB |",
+    t2 += h + ["| method | state arrays | state MB | projected state GB (n=1,134,890 x 64) | peak RSS MB |",
                "|---|---|---|---|---|"]
     t3 += h + ["| method | epoch | AUC | AUC diff | F1 | F1 diff | rho | rho per seed | rho diff | final RMS force |",
                "|---|---|---|---|---|---|---|---|---|---|"]

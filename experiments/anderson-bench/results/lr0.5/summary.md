@@ -1,6 +1,6 @@
-# anderson-bench summary
+# anderson-bench summary: cora
 
-Dir `results/lr0.5`. Cora, lr [0.5], seeds [42, 43, 44], 64 dims, 200 epochs. Values: mean ± std (n=3, ddof=1). `(all equal)` = std exactly 0.
+Dir `results/lr0.5`. Graph cora, lr [0.5], seeds [42, 43, 44], 64 dims, 200 epochs. Values: mean ± std (n=3, ddof=1). `(all equal)` = std exactly 0.
 
 ## Table 1. Duration
 
@@ -28,11 +28,11 @@ Dir `results/lr0.5`. Cora, lr [0.5], seeds [42, 43, 44], 64 dims, 200 epochs. Va
 
 ## Table 2. Memory
 
-Process RSS on Cora is dominated by the libraries. Its noise is about 10 times the rule state. It cannot separate the rules. Projection: float32, excludes temporaries.
+Process RSS on this graph is dominated by the libraries. Its noise is about 10 times the rule state. It cannot separate the rules. Projection: float32, excludes temporaries.
 
 ### pairs = walk
 
-| method | state arrays | state MB (Cora) | projected state GB (n=1,134,890 x 64) | peak RSS MB |
+| method | state arrays | state MB | projected state GB (n=1,134,890 x 64) | peak RSS MB |
 |---|---|---|---|---|
 | forcedirected | 0 | 0.00 (all equal) | 0.000 (all equal) | 534 ± 30 |
 | plain_drop0 | 0 | 0.00 (all equal) | 0.000 (all equal) | 541 ± 3 |
@@ -42,7 +42,7 @@ Process RSS on Cora is dominated by the libraries. Its noise is about 10 times t
 
 ### pairs = nbr_walk
 
-| method | state arrays | state MB (Cora) | projected state GB (n=1,134,890 x 64) | peak RSS MB |
+| method | state arrays | state MB | projected state GB (n=1,134,890 x 64) | peak RSS MB |
 |---|---|---|---|---|
 | forcedirected | 0 | 0.00 (all equal) | 0.000 (all equal) | 495 ± 3 |
 | plain_drop0 | 0 | 0.00 (all equal) | 0.000 (all equal) | 481 ± 3 |
