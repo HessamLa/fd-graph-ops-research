@@ -49,7 +49,7 @@ CONFIG_FIELDS = [
 
 # The keyword names of `Fodiwalk.__init__`, beside `**cfg`.
 INIT_KEYWORDS = ["n_dim", "lr", "seed", "verbosity", "optim", "lr_decay",
-                 "eta", "sgd_frac", "sqn_memory"]
+                 "eta", "sgd_frac", "sqn_memory", "qn_memory"]
 
 METHODS = ["make_graph", "graph_walk", "set_D", "augment_graph", "forces",
            "embed", "get_embeddings", "attach_callback", "set_rule", "Th",

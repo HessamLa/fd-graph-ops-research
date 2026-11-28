@@ -52,7 +52,7 @@ class Fodiwalk(Fodiwalk_base):
                  seed: int | None = None, verbosity: int = 0,
                  optim: str = "plain", lr_decay: str = "const",
                  eta: float = 0.3, sgd_frac: float = 0.5,
-                 sqn_memory: int = 3, **cfg):
+                 sqn_memory: int = 3, qn_memory: int = 3, **cfg):
         super().__init__(n_dim=n_dim, lr=lr, verbosity=verbosity, seed=seed)
         unknown = set(cfg) - {f.name for f in dataclasses.fields(Config)}
         if unknown:
@@ -74,9 +74,21 @@ class Fodiwalk(Fodiwalk_base):
         self.law = self.force_spec.law
         self.force_fn = force_fn(self.law)
 
+        if optim in ("anderson", "lbfgs_m"):
+            if self.cfg.random_drop_rate > 0:
+                raise ValueError(
+                    f"Rule {optim!r} needs random_drop_rate = 0: a row mask "
+                    f"changes the force and Z does not move, so the history "
+                    f"is wrong.")
+            if optim == "lbfgs_m" and self.cfg.pairs != "walk":
+                raise ValueError(
+                    f"Rule 'lbfgs_m' needs pairs = 'walk', got "
+                    f"{self.cfg.pairs!r}: only the walk force is a gradient.")
         rule_kw = {"velocity": {"eta": eta},
                    "sgd": {"frac": sgd_frac, "seed": seed or 0},
-                   "sqn": {"memory": sqn_memory}}.get(optim, {})
+                   "sqn": {"memory": sqn_memory},
+                   "anderson": {"memory": qn_memory}}.get(optim, {})
+        self.qn_memory = qn_memory
         self.set_rule(optim, lr, **rule_kw)
         if lr_decay == "linear":
             # lr_t = lr * (1 - epoch/epochs): at the last epoch this is
@@ -147,6 +159,10 @@ class Fodiwalk(Fodiwalk_base):
         planes = self._build_planes(D)
         degrees = self._build_degrees(D, G)
         self.params = force_params(self.force_spec)
+        if self.rule_name == "lbfgs_m":     # the rule needs the degrees
+            self.set_rule("lbfgs_m", self.lr,
+                          deg=jnp.asarray(degrees, jnp.float32),
+                          memory=self.qn_memory)
 
         if self.plan_spec.check_planes:
             plan_contract.check(self.law, planes, D)
