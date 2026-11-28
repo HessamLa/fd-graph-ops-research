@@ -31,3 +31,35 @@ def test_runs_on_cora(cora, optim):
     A, _ = cora
     Z = _model(optim).embed(A, epochs=3)
     assert np.isfinite(np.asarray(Z)).all()
+
+
+def test_guard_after_set_rule():
+    m = _model("plain", random_drop_rate=0.5)
+    m.set_rule("anderson")
+    with pytest.raises(ValueError, match="random_drop_rate"):
+        m.augment_graph(None)
+
+
+def test_guard_after_cfg_change(tiny):
+    m = _model("anderson")
+    try:
+        m.cfg.random_drop_rate = 0.5
+    except Exception:
+        pytest.skip("cfg is frozen")
+    with pytest.raises(ValueError, match="random_drop_rate"):
+        m.augment_graph(tiny)
+
+
+def test_memory_guard():
+    with pytest.raises(ValueError, match="qn_memory"):
+        _model("anderson", qn_memory=0)
+
+
+def test_state_reset_on_new_D(cora):
+    A, _ = cora
+    m = _model("anderson")
+    m.embed(A, epochs=3)
+    assert m.opt_state
+    m.augment_graph(A)
+    assert m.opt_state == {}
+    assert np.isfinite(np.asarray(m.embed(A, epochs=3))).all()

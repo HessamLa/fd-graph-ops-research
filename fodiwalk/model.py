@@ -74,22 +74,15 @@ class Fodiwalk(Fodiwalk_base):
         self.law = self.force_spec.law
         self.force_fn = force_fn(self.law)
 
-        if optim in ("anderson", "lbfgs_m"):
-            if self.cfg.random_drop_rate > 0:
-                raise ValueError(
-                    f"Rule {optim!r} needs random_drop_rate = 0: a row mask "
-                    f"changes the force and Z does not move, so the history "
-                    f"is wrong.")
-            if optim == "lbfgs_m" and self.cfg.pairs != "walk":
-                raise ValueError(
-                    f"Rule 'lbfgs_m' needs pairs = 'walk', got "
-                    f"{self.cfg.pairs!r}: only the walk force is a gradient.")
+        if qn_memory < 1:
+            raise ValueError(f"qn_memory must be >= 1, got {qn_memory}")
         rule_kw = {"velocity": {"eta": eta},
                    "sgd": {"frac": sgd_frac, "seed": seed or 0},
                    "sqn": {"memory": sqn_memory},
                    "anderson": {"memory": qn_memory}}.get(optim, {})
         self.qn_memory = qn_memory
         self.set_rule(optim, lr, **rule_kw)
+        self._check_rule()
         if lr_decay == "linear":
             # lr_t = lr * (1 - epoch/epochs): at the last epoch this is
             # lr/epochs and not 0, thus the final step still moves.
@@ -141,12 +134,29 @@ class Fodiwalk(Fodiwalk_base):
         self.deg_from_A = None if degrees is None else np.asarray(degrees)
         return self
 
+    def _check_rule(self):
+        """Refuse a rule that the force or the row mask would break."""
+        if self.rule_name not in ("anderson", "lbfgs_m"):
+            return
+        if self.cfg.random_drop_rate > 0:
+            raise ValueError(
+                f"Rule {self.rule_name!r} needs random_drop_rate = 0: a row "
+                f"mask changes the force and Z does not move, so the "
+                f"history is wrong.")
+        if self.rule_name == "lbfgs_m" and self.cfg.pairs != "walk":
+            raise ValueError(
+                f"Rule 'lbfgs_m' needs pairs = 'walk', got "
+                f"{self.cfg.pairs!r}: only the walk force is a gradient.")
+
     def augment_graph(self, G, **kwargs):
         """Stage 2, then stage 3. `G` is un-augmented, unless `set_D`
         skipped the walks. Stage 2 gives `D` and `freq`; stage 3 reads
         them and builds the planes, the degree divisor, the force params
         and the plan. The comment below marks the boundary.
         """
+        self._check_rule()
+        if self.rule_name in ("anderson", "lbfgs_m"):
+            self.opt_state = {}     # the history belongs to the old force
         if self._D_given is not None:
             D = self._D_given
         else:
