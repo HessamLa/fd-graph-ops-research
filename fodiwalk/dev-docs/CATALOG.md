@@ -2789,3 +2789,98 @@ ran `chunks = 1`, where the defect cannot fire.
 Provenance: `git show HEAD:fodiwalk/model.py`, the `forces` method;
 `fodiwalk/tests/golden.py` `EMBED_CASES`; `fodiwalk/tests/golden_baseline.json`;
 `experiments/fodiwalk-densekernel/REPORT.md` section 4.
+
+---
+
+## 32. UPDATE 2026-11-28 -- two update rules for the root problem `F(Z) = dZ = 0`, `two_loop`, `qn_memory`, and two guards
+
+Step label: `anderson-bench`. Nothing above is changed. The embedding stage
+is read as the root problem `F(Z) = 0`, with `F` the force-kernel output.
+The two rules join `RULES` beside `plain`, `momentum` and `sqn`. Both hold
+`2*memory + 2` arrays of the shape of `Z`, thus 8 at the default
+`memory = 3`. The measurements are in
+`experiments/anderson-bench/REPORT.md` (Cora only, 3 seeds).
+
+### 32.1 Update rule `anderson`
+
+**What it is.** Anderson mixing, type II. It replaces the plain step
+`Z += lr*dZ`.
+
+**How it works.** The plain step is the fixed-point map
+`G(Z) = Z + lr*F(Z)`. The last `memory` moves `dS` and force changes `dF`
+give `gamma = argmin |dZ - dF gamma|`. Then
+`Z_new = Z + lr*dZ - (dS + lr*dF) gamma`. With no history it is the plain
+step. `gamma` comes from the `memory x memory` Gram matrix `dF^T dF`, and
+an eigenvalue at or below `rcond * max eigenvalue` is dropped. No energy
+and no symmetric Jacobian are needed.
+
+**Valid pair policies.** Every policy (`walk`, `nbr_walk`). It needs
+`random_drop_rate = 0` (guard 32.5).
+
+Provenance: `forcedirected/optim.py` line 242 (`step_anderson`), registry
+line 350 (`RULES`), state count line 356.
+
+### 32.2 Update rule `lbfgs_m`
+
+**What it is.** L-BFGS in the degree-weighted metric
+`M = diag(deg) (x) I`. The old `sqn` rule uses the Euclidean product.
+
+**How it works.** For `pairs="walk"` the law gives `dZ = -M^-1 grad U`. So
+`g = -dZ` is the slope of the energy `U` in the metric `M`, and every inner
+product is `<a, b> = sum_u deg_u * a_u . b_u`. A history pair is kept only
+if `<s,y> > eps * <s,s>`. A direction that does not point downhill, or is
+not finite, is replaced by the plain step on the device (counted in
+`n_uphill`). There is no line search, because the kernel gives no value of
+`U`. `Fodiwalk` binds `deg` after `augment_graph` (32.4).
+
+**Valid pair policies.** ONLY `walk`, where `F` is a gradient field.
+`nbr_walk` is not a gradient field (measured). In `anderson-bench` the
+`nbr_walk` run of `lbfgs_m` is a CONTROL, run with the guard bypassed. It
+needs `random_drop_rate = 0`.
+
+Provenance: `forcedirected/optim.py` line 305 (`step_lbfgs_m`); binding of
+`deg` in `fodiwalk/model.py` lines 162-165.
+
+### 32.3 Helper `two_loop(g, S, Y, w)`
+
+**What it is.** The L-BFGS two-loop recursion. It returns `H g`, with `H`
+the inverse-Hessian estimate built from the pairs `S`, `Y`.
+
+**How it works.** The inner product is `<a, b> = sum(w * a * b)`, with `w`
+of shape `(n, 1)`. A first loop runs from the newest pair to the oldest, the
+start matrix is `(<s,y>/<y,y>) I` of the newest pair, and a second loop runs
+from the oldest to the newest. Every pair must have `<s,y> > 0`;
+`step_lbfgs_m` makes sure of it.
+
+```python
+q = two_loop(g, S, Y, w)
+Z_new = jnp.where(ok, Z - lr * q, Z + lr * dZ)   # ok: q points downhill
+```
+
+Provenance: `forcedirected/optim.py` line 283 (`two_loop`), called at line
+341.
+
+### 32.4 Init argument `qn_memory`
+
+**What it is.** `Fodiwalk(..., qn_memory: int = 3)`. The number of history
+pairs of `anderson` and `lbfgs_m`. The state is `2*qn_memory + 2` arrays of
+the shape of `Z`. It does not change `sqn`, which keeps `sqn_memory`.
+
+**How it works.** `__init__` passes it as `memory` to `set_rule`. For
+`lbfgs_m` the rule is set again after `augment_graph`, with the degree array
+`deg` and the same `memory`.
+
+Provenance: `fodiwalk/model.py` line 55 (argument), lines 89-91 (rule
+arguments, `self.qn_memory`), lines 162-165 (`lbfgs_m` with `deg`).
+`state_arrays(name, memory)` in `forcedirected/optim.py` line 364.
+
+### 32.5 The two guards
+
+Both raise `ValueError` in `Fodiwalk.__init__`, before the first epoch.
+
+1. Rule `anderson` or `lbfgs_m` with `random_drop_rate > 0`. A row mask
+   changes `dZ` and `Z` does not move, so a history pair records the mask and
+   not the problem.
+2. Rule `lbfgs_m` with `pairs != "walk"`. Only the walk force is a gradient.
+
+Provenance: `fodiwalk/model.py` lines 77-87.
