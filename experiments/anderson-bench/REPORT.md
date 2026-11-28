@@ -12,6 +12,7 @@ Split the gain into a rule effect and a drop effect (`random_drop_rate` 0.5 agai
 - Cora (n = 2,708), 64 dims, pairs `walk` and `nbr_walk`, 200 epochs, lr 0.5, seeds 42/43/44. ONE graph.
 - `forcedirected`: plain step, drop 0.5 (production). `plain_drop0`: plain step, drop 0. `sqn_old`, `lbfgs_m`, `anderson`: drop 0. `lbfgs_m` on `nbr_walk` is a CONTROL (its precondition fails).
 - Link prediction: protocol `fodiwalk_dist` (AUC, F1). `rho`: Spearman, Euclidean Z distance against BFS hops, `metrology_h` settings (200 sources, 20,000 pairs asked, min hop 2, 16,720 pairs scored).
+- Effective lr is undefined for `anderson` and `lbfgs_m` (lr is a mixing factor or step scale there). The plain arms run at lr 0.5.
 - Effect = paired per-seed difference. Rule effect = rule - `plain_drop0`. Drop effect = `plain_drop0` - `forcedirected`. Values: mean ± std over 3 seeds.
 - Verdict words: TIE (inside the recorded floor or the seed range), MEASUREMENT (outside the noise, no recorded floor for the metric), CLAIM (not allowed from this data). AUC and F1 have a recorded 1.5% floor. `rho` has none; its seed range (max - min of 3 seeds) is 0.03 (`walk`) and 0.07 (`nbr_walk`).
 
@@ -66,14 +67,16 @@ Table 4. Drop effect and rule effect (paired, mean ± std).
 
 ## What the data shows
 
+Each verdict names what it was judged against. AUC/F1: recorded floor 1.5%. `rho`: no recorded floor, seed range only (0.03 `walk`, 0.07 `nbr_walk`).
+
 - AUC and F1 (Tables 3, 4): all rule and drop effects are under 0.011, inside the 1.5% floor. TIE.
-- `walk`, `rho` (Table 4): the rule effect is -0.014 to -0.024, same sign in 3 of 3 seeds, but inside the seed range 0.03. TIE. A lower force residual (0.009 against 0.761) gives no better `rho`.
-- `nbr_walk`, `rho` (Table 4): the rule effect is +0.27 to +0.28 at epoch 200, in every seed, against a seed range of 0.07. MEASUREMENT. The drop effect is +0.09 (+0.083 to +0.104), just above the range. MEASUREMENT, weak.
-- `nbr_walk`, `rho`: the three rules are 0.810 to 0.817 (Table 3). `anderson` has the lowest force (0.360 against 1.29 and 1.59) but no higher `rho`. Force order does not give `rho` order.
-- Force (Table 4): drop 0 lowers the final RMS on `walk` (-1.31) and `nbr_walk` (-0.95). On `walk` the drop effect is larger than any rule effect on RMS (about -0.73 to -0.75). Only `anderson` lowers the `nbr_walk` RMS further (-0.73). `sqn_old` and the control raise it.
-- Time to target (Table 1): `plain_drop0` reaches the `forcedirected` target at epoch 100. So half of the gap to `forcedirected` is the drop. Against `plain_drop0`, `anderson` needs 40 epochs, 0.51 s (`walk`) and 53 epochs, 1.13 s (`nbr_walk`), against 1.37 s and 3.01 s. Grid of 10 epochs.
-- Cost (Table 1): rules take 1.4x to 2.0x `ms/epoch` of `plain_drop0`. On Cora this mostly measures Python dispatch of un-jitted rule ops. Do not extrapolate it to 1.13M nodes.
-- Memory (Table 2): 8 arrays, 2.32 GB at n = 1,134,890 x 64. This is the only memory number that carries over. RSS does not separate the rules.
+- `walk`, `rho` (Table 4): the rule effect is -0.014 at epoch 200 (-0.024 at epoch 100), same sign in 3 of 3 seeds, but inside the seed range 0.03. TIE. A lower force residual (0.009 against 0.761) gives no higher `rho`.
+- `nbr_walk`, `rho` (Table 4): the rule effect is +0.27 to +0.28 at epoch 200, in 3 of 3 seeds, against a seed range of 0.07 (no recorded floor). MEASUREMENT. Fixed budget of 200 epochs, lr 0.5; `plain_drop0` is not converged (RMS 0.76 `walk`, 1.09 `nbr_walk`) and the `anderson` gap shrinks by about 0.03 per 50 epochs (+0.314, +0.306, +0.274 at epochs 100/150/200). The effect at the fixed point is not measured. The drop effect is +0.09 (+0.083 to +0.104), just above the range 0.07. MEASUREMENT, weak.
+- `nbr_walk`, `rho`: `anderson` 0.810, `sqn_old` and the control 0.817 (Table 3), inside the seed range 0.07. TIE, although `anderson` has the lowest force (0.360 against 1.29 and 1.59). Force order does not give `rho` order.
+- Force (Table 4): drop 0 lowers the final RMS on `walk` (-1.31) and `nbr_walk` (-0.95). On `walk` the drop effect is larger than any rule effect (-0.72 to -0.75). Only `anderson` lowers the `nbr_walk` RMS further (-0.73); `sqn_old` and the control raise it. MEASUREMENT: every effect is far above its seed std (at most 0.33), but RMS has no recorded floor and is not a quality metric.
+- Time to target (Table 1): drop 0 alone halves the epochs to the `forcedirected` target (200 to 100, 10-epoch grid, 3 of 3 seeds). That is 59-63% of `anderson`'s gain in epochs and 70% in seconds. MEASUREMENT. Against `plain_drop0`, `anderson` needs 40 epochs, 0.51 s (`walk`) and 53 epochs, 1.13 s (`nbr_walk`), against 1.37 s and 3.01 s. MEASUREMENT (seed std at most 0.19 s).
+- Cost (Table 1): rules take 1.4x to 2.0x `ms/epoch` of `plain_drop0`. HYPOTHESIS: this mostly measures Python dispatch of un-jitted rule ops on Cora (no profile was run). Do not extrapolate it to 1.13M nodes.
+- Memory (Table 2): 8 arrays, 2.32 GB at n = 1,134,890 x 64 (float32, no temporaries). MEASUREMENT: the array count is exact. Only this number carries over. RSS does not separate the rules.
 
 ## What the data does not show
 
@@ -81,14 +84,24 @@ Table 4. Drop effect and rule effect (paired, mean ± std).
 - No `rho` noise floor is recorded. The seed range is the only noise estimate.
 - No wall-time curve of `rho` against time. `rho` is read at 4 epochs only.
 - No test of `lbfgs_m` on `nbr_walk`: it is a control, and its precondition fails.
-- No CLAIM on speed at 1.13M nodes. The Cora ratios are dispatch cost.
+- No CLAIM on speed at 1.13M nodes, and none on the cause of the `ms/epoch` ratio.
 - No CLAIM that a lower force residual gives a better embedding. AUC/F1 tie, `walk` `rho` is not higher, and `nbr_walk` `rho` does not follow the residual order.
 
 ## What changed between lr 1.0 and lr 0.5
 
-- Same: `walk` rules have lower `rho` than `forcedirected` (-0.013 to -0.023 at lr 1.0); AUC/F1 tie; `nbr_walk` rules reach `rho` 0.81 to 0.82 at both lr; `nbr_walk` `anderson` reaches the target at epoch 40 at both lr.
-- Changed: `forcedirected` ends with a higher force at lr 0.5 (2.07 `walk`, 2.04 `nbr_walk`) than at lr 1.0 (0.93, 1.29). Its `nbr_walk` `rho` is 0.447 against 0.539. So `anderson` minus `forcedirected` on `nbr_walk` `rho` is +0.27 at lr 1.0 and +0.36 at lr 0.5. Against `plain_drop0` it is +0.27 at lr 0.5. The lr 1.0 run had no `plain_drop0`, so it could not split the two effects.
-- `walk`, epochs to the `forcedirected` target: `anderson` 40 at lr 1.0, 30 at lr 0.5. `nbr_walk`, `sqn_old`: 65 (2 of 3 seeds) at lr 1.0, 43 (3 of 3) at lr 0.5.
+- AUC/F1 and `walk` `rho`: TIE at both lr. `nbr_walk` rules reach `rho` 0.81 to 0.82 at both lr.
+- `forcedirected` ends with a higher force at lr 0.5 (2.07 `walk`, 2.04 `nbr_walk`) than at lr 1.0 (0.93, 1.29), and its `nbr_walk` `rho` is 0.447 against 0.539. The `nbr_walk` gap of `anderson` over `forcedirected` is +0.27 at lr 1.0 and +0.36 at lr 0.5. The lr 1.0 run had no `plain_drop0`, so it could not split rule and drop effect.
+- Time-to-target is not comparable across lr: the target moved (`forcedirected` RMS 0.93 against 2.07), so a shorter time is not a rule speed-up.
+
+## Use today
+
+Allowed in an email, tagged "Cora, 3 seeds, lr 0.5, MEASUREMENT":
+- AUC/F1: TIE.
+- `nbr_walk` rule effect on `rho`: +0.27 at 200 epochs, with the caveat above (not converged, gap shrinking).
+- Drop 0 halves the epochs to the `forcedirected` target.
+- Memory: 8 state arrays, 2.32 GB at n = 1.13M (float32, no temporaries).
+
+Not allowed: any `rho` win, the cause of the `ms/epoch` ratio, any cross-lr comparison. For a paper: nothing comparative until one larger graph (pubmed, data missing) is added.
 
 ## Appendix: first run, lr 1.0, NOT rule-compliant
 
